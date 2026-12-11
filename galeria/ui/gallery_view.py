@@ -310,7 +310,7 @@ class GalleryView(QWidget):
         layout.addLayout(header_row)
 
         # Metrics row
-        self._metrics_lbl = QLabel("TOTAL —   ·   LIVRE —   ·   IMAGENS —   ·   PASTAS —")
+        self._metrics_lbl = QLabel()
         self._metrics_lbl.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self._metrics_lbl.setObjectName("MutedText")
         layout.addWidget(self._metrics_lbl)
@@ -444,7 +444,7 @@ class GalleryView(QWidget):
 
         if volume is None:
             self._header_title.setText("Nenhum volume selecionado")
-            self._metrics_lbl.setText("TOTAL —   ·   LIVRE —   ·   IMAGENS —   ·   PASTAS —")
+            self._metrics_lbl.clear()
             self._breadcrumb_lbl.setText("—")
             self._trash_btn.setText("🗑 Lixeira (0)")
             self._update_action_bar()
@@ -456,9 +456,7 @@ class GalleryView(QWidget):
         )
         self._header_title.setToolTip(self._header_title.text())
         self._metrics_lbl.setText(
-            f"TOTAL {format_bytes(volume.total_bytes)}   ·   "
-            f"LIVRE {format_bytes(volume.free_bytes)}   ·   "
-            f"Escaneando..."
+            f"{format_bytes(volume.free_bytes)} livres de {format_bytes(volume.total_bytes)}"
         )
         self.rescan()
 
@@ -535,7 +533,7 @@ class GalleryView(QWidget):
         roots = self._custom_roots.get(mp)
         if not self._in_trash_mode:
             self._breadcrumb_lbl.setText(f"Escaneando {mp}...")
-        self.status_message.emit(f"scan {mp} (ocultos={'on' if self._show_hidden else 'off'})...")
+        self.status_message.emit("Buscando imagens…")
         QThreadPool.globalInstance().start(
             _ScanTask(gen, mp, self._show_hidden, roots, self._signals, self._cancelled, self._mount_ids)
         )
@@ -587,15 +585,11 @@ class GalleryView(QWidget):
 
         self._scan_result = result
         self._metrics_lbl.setText(
-            f"TOTAL {format_bytes(self._volume.total_bytes)}   ·   "
-            f"LIVRE {format_bytes(self._volume.free_bytes)}   ·   "
-            f"IMAGENS {result.total_images} ({format_bytes(result.total_bytes)})   ·   "
-            f"PASTAS {len(result.folders)}"
+            f"{format_bytes(self._volume.free_bytes)} livres de {format_bytes(self._volume.total_bytes)}   ·   "
+            f"{result.total_images} imagens ({format_bytes(result.total_bytes)})   ·   "
+            f"{len(result.folders)} pastas"
         )
-        self.status_message.emit(
-            f"scan {result.mountpoint} -> {result.total_images} img(s) em "
-            f"{len(result.folders)} pasta(s) ({result.elapsed_seconds:.2f}s)"
-        )
+        self.status_message.emit("Busca concluída.")
 
         if self._in_trash_mode:
             self._populate_grid()

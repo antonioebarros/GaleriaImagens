@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QFrame,
@@ -18,6 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from galeria import APP_NAME
 from galeria.core.ram_cache import RamCache
 from galeria.core.scanner import ImageEntry
 from galeria.core.volumes import (
@@ -27,7 +26,7 @@ from galeria.core.volumes import (
     read_mount_ids,
     read_proc_mounts_signature,
 )
-from galeria.themes.terminal_dark import TERMINAL_DARK, THEMES, Theme, build_stylesheet
+from galeria.themes import CALMA_GRAFITE, THEMES, Theme, build_stylesheet
 from galeria.ui.gallery_view import GalleryView
 from galeria.ui.image_editor import ImageEditor
 from galeria.ui.tiled_viewer import TiledViewer
@@ -35,9 +34,9 @@ from galeria.ui.sidebar import SidebarWidget
 
 
 class MainWindow(QMainWindow):
-    """Main window for Galeria de Imagens."""
+    """Main window for Pixora."""
 
-    def __init__(self, theme: Theme = TERMINAL_DARK) -> None:
+    def __init__(self, theme: Theme = CALMA_GRAFITE) -> None:
         super().__init__()
         self._theme = theme
         self._cache = RamCache(max_items=2000)
@@ -46,7 +45,7 @@ class MainWindow(QMainWindow):
         self._active_volume: VolumeInfo | None = None
         self._editor: ImageEditor | None = None
 
-        self.setWindowTitle("Galeria — Terminal de Imagens & Privacidade")
+        self.setWindowTitle(APP_NAME)
         self.resize(1360, 840)
         self.setStyleSheet(build_stylesheet(self._theme))
 
@@ -72,15 +71,13 @@ class MainWindow(QMainWindow):
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(0)
 
-        # 1. Top Terminal Bar
         top_bar = QFrame()
         top_bar.setObjectName("TopBar")
         top_layout = QHBoxLayout(top_bar)
         top_layout.setContentsMargins(14, 8, 14, 8)
         top_layout.setSpacing(8)
 
-        prompt_lbl = QLabel("Galeria de imagens")
-        top_layout.addWidget(prompt_lbl, 1)
+        top_layout.addStretch(1)
 
         refresh_btn = QPushButton("↻ Atualizar")
         refresh_btn.clicked.connect(lambda: self._refresh_volumes(initial=False))
@@ -103,7 +100,7 @@ class MainWindow(QMainWindow):
         themes.currentIndexChanged.connect(lambda _index: self._set_theme(themes.currentData()))
         top_layout.addWidget(themes)
 
-        help_btn = QPushButton("? Ajuda")
+        help_btn = QPushButton("Ajuda")
         help_btn.clicked.connect(self._show_help)
         top_layout.addWidget(help_btn)
 
@@ -146,12 +143,12 @@ class MainWindow(QMainWindow):
         status_layout.setContentsMargins(14, 5, 14, 5)
         status_layout.setSpacing(12)
 
-        self._status_lbl = QLabel("> pronto")
+        self._status_lbl = QLabel("Pronto")
         self._status_lbl.setObjectName("MutedText")
         self._status_lbl.setTextFormat(Qt.PlainText)
         status_layout.addWidget(self._status_lbl, 1)
 
-        self._ram_lbl = QLabel("RAM: 0/2000")
+        self._ram_lbl = QLabel()
         self._ram_lbl.setObjectName("QuietText")
         status_layout.addWidget(self._ram_lbl)
 
@@ -162,12 +159,11 @@ class MainWindow(QMainWindow):
         self.setStyleSheet(build_stylesheet(theme))
 
     def _log(self, msg: str) -> None:
-        now = datetime.now().strftime("%H:%M:%S")
-        self._status_lbl.setText(f"> [{now}] {msg}")
+        self._status_lbl.setText(msg)
 
     def _update_ram_indicator(self) -> None:
         count, max_items = self._cache.stats()
-        self._ram_lbl.setText(f"RAM: {count}/{max_items} (0 disco)")
+        self._ram_lbl.setText(f"Miniaturas em RAM · {count}/{max_items}")
 
     def _check_mounts_changed(self) -> None:
         sig = read_proc_mounts_signature()
@@ -294,7 +290,7 @@ class MainWindow(QMainWindow):
     def _show_help(self) -> None:
         QMessageBox.information(
             self,
-            "Ajuda — Galeria Terminal",
+            f"Ajuda do {APP_NAME}",
             "• Selecione um volume na barra lateral e abra uma pasta.\n"
             "• Use Ctrl ou Shift para marcar imagens. O menu Coleções reúne favoritos e álbuns.\n"
             "• Abra uma foto e use Painéis para dividir o visualizador. A próxima foto abre no painel ativo.\n"

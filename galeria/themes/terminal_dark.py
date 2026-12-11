@@ -1,4 +1,4 @@
-"""DiskView-inspired technical terminal theme tokens and QSS generator."""
+"""Theme palettes and the shared Qt stylesheet."""
 
 from __future__ import annotations
 
@@ -25,7 +25,8 @@ class Theme:
     accent_cyan: str
     accent_amber: str
     accent_red: str
-    font_mono: str
+    font_family: str | None
+    flat_controls: bool = False
 
 
 TERMINAL_DARK = Theme(
@@ -45,7 +46,28 @@ TERMINAL_DARK = Theme(
     accent_cyan="#39c5cf",
     accent_amber="#d29922",
     accent_red="#f85149",
-    font_mono='"JetBrains Mono", "Fira Code", "Cascadia Code", "DejaVu Sans Mono", monospace',
+    font_family='"JetBrains Mono", "Fira Code", "Cascadia Code", "DejaVu Sans Mono", monospace',
+)
+
+CALMA_GRAFITE = Theme(
+    name="calma_grafite",
+    bg_base="#121415",
+    bg_panel="#181a1c",
+    bg_card="#1d2023",
+    bg_hover="#24282c",
+    bg_selected="#2a323a",
+    border="#2d3135",
+    border_active="#718797",
+    text_primary="#e6e8ea",
+    text_secondary="#c2c8cd",
+    text_muted="#9ca5ac",
+    accent_blue="#bfd2e0",
+    accent_green="#a3b9a9",
+    accent_cyan="#c2c8cd",
+    accent_amber="#d5bb95",
+    accent_red="#e1a2a2",
+    font_family=None,
+    flat_controls=True,
 )
 
 LIGHT = replace(
@@ -69,6 +91,7 @@ FOREST = replace(
 )
 
 THEMES = {
+    "Calma Grafite": CALMA_GRAFITE,
     "Terminal escuro": TERMINAL_DARK,
     "Claro": LIGHT,
     "Floresta": FOREST,
@@ -77,12 +100,14 @@ THEMES = {
 
 def build_stylesheet(t: Theme = TERMINAL_DARK) -> str:
     """Generate the application QSS stylesheet from theme tokens."""
+    typography = f"font-family: {t.font_family}; font-size: 12px;" if t.font_family else ""
+    button_background = "transparent" if t.flat_controls else t.bg_card
+    button_border = "transparent" if t.flat_controls else t.border
     return f"""
     QMainWindow, QWidget {{
         background-color: {t.bg_base};
         color: {t.text_primary};
-        font-family: {t.font_mono};
-        font-size: 12px;
+        {typography}
     }}
     QLabel {{
         background: transparent;
@@ -150,15 +175,15 @@ def build_stylesheet(t: Theme = TERMINAL_DARK) -> str:
     }}
 
     QPushButton, QToolButton {{
-        background-color: {t.bg_card};
+        background-color: {button_background};
         color: {t.text_primary};
-        border: 1px solid {t.border};
+        border: 1px solid {button_border};
         border-radius: 4px;
         padding: 5px 11px;
     }}
     QPushButton:hover, QToolButton:hover {{
         background-color: {t.bg_hover};
-        border-color: {t.text_muted};
+        border-color: {t.border if t.flat_controls else t.text_muted};
     }}
     QPushButton:pressed, QToolButton:pressed {{
         background-color: {t.bg_selected};
@@ -209,7 +234,7 @@ def build_stylesheet(t: Theme = TERMINAL_DARK) -> str:
         padding: 5px 9px;
         selection-background-color: {t.bg_selected};
     }}
-    QLineEdit:focus {{
+    QLineEdit:focus, QPushButton:focus, QToolButton:focus, QComboBox:focus {{
         border-color: {t.border_active};
     }}
 

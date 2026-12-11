@@ -14,10 +14,14 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+APP_NAME = "Pixora"
+# Keep the installed identifier and marker for upgrades and existing MIME associations.
 APP_ID = "galeria-imagens"
 MANAGED = "# Galeria de Imagens: arquivo gerenciado pelo instalador."
+IMAGE_MIME_TYPES = "image/jpeg;image/png;image/webp;image/gif;image/bmp;image/tiff;"
 SOURCE = Path(__file__).resolve().parents[1]
 REQUIREMENTS = SOURCE / "requirements-linux.txt"
+ICON = SOURCE / "icone.png"
 QT_CHECK = r"""
 from PIL import features
 from PySide6.QtCore import QLibrary, QLibraryInfo
@@ -78,6 +82,19 @@ def desktop_exec(path: Path) -> str:
     return ('"' + value + '"').replace('\\', '\\\\')
 
 
+def desktop_string(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+
+
+def update_desktop_cache(directory: Path) -> None:
+    updater = shutil.which("update-desktop-database")
+    if updater:
+        try:
+            subprocess.run([updater, "-q", str(directory)], check=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            print("O cache de aplicativos do ambiente gráfico não pôde ser atualizado.", file=sys.stderr)
+
+
 def system_hint() -> str:
     if shutil.which("apt-get"):
         return "Debian, Ubuntu e Mint: python3-venv, util-linux, libgl1, libegl1, libxcb-cursor0 e libxkbcommon-x11-0"
@@ -130,7 +147,7 @@ def prepare_runtime(root: Path, wheelhouse: Path | None) -> tuple[Path, bool]:
 
 
 def install(root: Path, launcher: Path, desktop: Path, wheelhouse: Path | None) -> None:
-    if not REQUIREMENTS.is_file() or not (SOURCE / "galeria/__init__.py").is_file():
+    if not all(path.is_file() for path in (REQUIREMENTS, ICON, SOURCE / "galeria/__init__.py")):
         raise ValueError("Extraia a pasta inteira do instalador antes de executar install.sh.")
     if not shutil.which("lsblk"):
         raise ValueError("Instale o util-linux, que fornece o comando lsblk.")
@@ -149,6 +166,7 @@ def install(root: Path, launcher: Path, desktop: Path, wheelhouse: Path | None) 
     current = root / "current"
     try:
         shutil.copy2(SOURCE / "main.py", release / "main.py")
+        shutil.copyfile(ICON, release / ICON.name)
         for module in (SOURCE / "galeria").rglob("*.py"):
             if module.is_file() and not module.is_symlink():
                 destination = release / module.relative_to(SOURCE)
@@ -169,14 +187,17 @@ def install(root: Path, launcher: Path, desktop: Path, wheelhouse: Path | None) 
         atomic_write(launcher, f"#!/bin/sh\n{MANAGED}\nexec "
                      f"{shlex.quote(str(current / 'run'))} \"$@\"\n", 0o755)
         atomic_write(desktop, f"{MANAGED}\n[Desktop Entry]\n"
-                     "Type=Application\nName=Galeria de Imagens\n"
+                     f"Type=Application\nName={APP_NAME}\n"
                      "Comment=Organize e edite imagens locais\n"
-                     f"Exec={desktop_exec(launcher)}\n"
-                     "Icon=image-x-generic\nTerminal=false\nCategories=Graphics;Photography;\n")
+                     f"Exec={desktop_exec(launcher)} -- %u\n"
+                     f"MimeType={IMAGE_MIME_TYPES}\n"
+                     f"Icon={desktop_string(str(current / ICON.name))}\n"
+                     "Terminal=false\nCategories=Graphics;Photography;\n")
         with tempfile.TemporaryDirectory(dir=root, prefix=".activate-") as staging:
             link = Path(staging) / "current"
             link.symlink_to(release)
             os.replace(link, current)
+        update_desktop_cache(desktop.parent)
     finally:
         if not current.is_symlink() or current.readlink() != release:
             shutil.rmtree(release)
@@ -186,7 +207,7 @@ def install(root: Path, launcher: Path, desktop: Path, wheelhouse: Path | None) 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        prog="install.sh", description="Instala a Galeria de Imagens para o usuário atual no Linux.",
+        prog="install.sh", description=f"Instala o {APP_NAME} para o usuário atual no Linux.",
     )
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--uninstall", action="store_true", help="remove o app e seu atalho")
@@ -206,7 +227,7 @@ def main() -> int:
     launcher = home / ".local/bin" / APP_ID
     desktop = data_home / "applications" / f"{APP_ID}.desktop"
     if args.uninstall and not data_home.exists():
-        print("A galeria já está desinstalada.")
+        print(f"O {APP_NAME} já está desinstalado.")
         return 0
     try:
         wheelhouse = args.wheelhouse.resolve(strict=True) if args.wheelhouse else None
@@ -217,15 +238,18 @@ def main() -> int:
             if os.path.lexists(root) and (root.is_symlink() or not managed_file(root / ".managed")):
                 raise ValueError(f"A pasta {root} pertence a outra instalação.")
             if args.uninstall:
+                remove_desktop = managed_file(desktop)
                 for target in (launcher, desktop):
                     if managed_file(target):
                         target.unlink()
+                if remove_desktop:
+                    update_desktop_cache(desktop.parent)
                 if root.exists():
                     shutil.rmtree(root)
-                print("Galeria removida. As imagens, álbuns, favoritos e lixeiras permanecem nos volumes.")
+                print(f"{APP_NAME} removido. As imagens, álbuns, favoritos e lixeiras permanecem nos volumes.")
             else:
                 install(root, launcher, desktop, wheelhouse)
-                print("Galeria instalada. Abra “Galeria de Imagens” no menu de aplicativos.")
+                print(f"{APP_NAME} instalado. Abra “{APP_NAME}” no menu de aplicativos.")
                 print(f"Comando: {shlex.quote(str(launcher))}")
         return 0
     except (OSError, ValueError, subprocess.SubprocessError) as exc:

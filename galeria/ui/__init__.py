@@ -1,1 +1,1 @@
-"""PySide6 UI components for Galeria de Imagens."""
+"""PySide6 UI components for Pixora."""

@@ -1,5 +1,5 @@
 """Theme definitions and QSS stylesheets."""
 
-from galeria.themes.terminal_dark import TERMINAL_DARK, Theme, build_stylesheet
+from galeria.themes.terminal_dark import CALMA_GRAFITE, TERMINAL_DARK, THEMES, Theme, build_stylesheet
 
-__all__ = ["TERMINAL_DARK", "Theme", "build_stylesheet"]
+__all__ = ["CALMA_GRAFITE", "TERMINAL_DARK", "THEMES", "Theme", "build_stylesheet"]

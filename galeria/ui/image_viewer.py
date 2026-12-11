@@ -31,7 +31,7 @@ from galeria.core.volume_paths import volume_relative
 from galeria.core.volumes import format_bytes
 
 
-class _ZoomPanGraphicsView(QGraphicsView):
+class ZoomPanGraphicsView(QGraphicsView):
     """QGraphicsView supporting scroll-wheel zoom and middle-button (plus left-button) pan."""
 
     zoom_changed = Signal(float)
@@ -203,7 +203,7 @@ class ImageViewer(QWidget):
         layout.addWidget(top_bar)
 
         # Canvas
-        self._view = _ZoomPanGraphicsView()
+        self._view = ZoomPanGraphicsView()
         self._view.zoom_changed.connect(self._on_zoom_changed)
         layout.addWidget(self._view, 1)
 

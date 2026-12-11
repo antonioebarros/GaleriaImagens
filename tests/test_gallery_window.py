@@ -11,7 +11,9 @@ from PySide6.QtWidgets import QApplication, QComboBox, QDialog, QFileDialog, QIn
 from galeria.core.collections import CollectionStore
 from galeria.core.file_ops import list_trash
 from galeria.core.volumes import DiskInfo, VolumeInfo
+from galeria.themes import CALMA_GRAFITE
 from galeria.ui.main_window import MainWindow
+from galeria.ui.single_image_window import SingleImageWindow
 
 
 @pytest.fixture(scope="module")
@@ -29,6 +31,47 @@ def _wait_until(condition):
             return
         QTest.qWait(10)
     assert condition()
+
+
+def test_system_viewer_opens_only_the_given_folder_and_supports_fullscreen(application, tmp_path):
+    from main import local_path
+
+    original = tmp_path / "Árvore à beira-mar.png"
+    for path in (original, tmp_path / "z.png", tmp_path / ".oculta.png"):
+        Image.new("RGB", (64, 32), "red").save(path)
+    nested = tmp_path / "outra"
+    nested.mkdir()
+    Image.new("RGB", (64, 32), "blue").save(nested / "ignorada.png")
+    (tmp_path / "Atalho.png").symlink_to(original)
+    window = SingleImageWindow(local_path(original.as_uri()))
+    window.show()
+    application.processEvents()
+    try:
+        assert window.windowTitle() == f"{original.name} — Pixora"
+        assert CALMA_GRAFITE.bg_base in window.styleSheet()
+        assert set(window._paths) == {original, tmp_path / "z.png"}
+        window._advance(-1)
+        assert window.windowTitle() == "z.png — Pixora"
+        window._advance(1)
+        assert window.windowTitle() == f"{original.name} — Pixora"
+        window._toggle_fullscreen()
+        assert window.isFullScreen() and window._footer.isHidden()
+        window._escape()
+        assert not window.isFullScreen() and not window._footer.isHidden()
+    finally:
+        window.close()
+
+
+def test_system_viewer_releases_the_image_when_its_mount_changes(application, tmp_path, monkeypatch):
+    path = tmp_path / "a.png"
+    Image.new("RGB", (32, 32)).save(path)
+    mounts = {str(tmp_path): ("11",)}
+    monkeypatch.setattr("galeria.ui.single_image_window.read_mount_ids", lambda: mounts)
+    window = SingleImageWindow(path)
+    window.show()
+    mounts[str(tmp_path)] = ("12",)
+    assert not window._check_mount()
+    assert not window.isVisible()
 
 
 @pytest.fixture
@@ -90,8 +133,11 @@ def test_collections_themes_and_nested_panels(gallery_window, tmp_path, monkeypa
     viewer._active.close_viewer()
     assert [Path(panel.current_path()).name for panel in viewer._panels(viewer._root)] == ["a.png", "b.png"]
     themes = next(combo for combo in window.findChildren(QComboBox) if combo.accessibleName() == "Tema")
-    themes.setCurrentIndex(1)
+    assert themes.currentText() == "Calma Grafite"
+    themes.setCurrentIndex(themes.findText("Claro"))
     assert window._theme.name == "light"
+    themes.setCurrentIndex(themes.findText("Calma Grafite"))
+    assert window._theme == CALMA_GRAFITE
 
     window._on_purge_ram()
     assert window._cache.stats()[0] == 0

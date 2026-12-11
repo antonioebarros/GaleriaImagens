@@ -42,7 +42,7 @@ class SidebarWidget(QWidget):
         top_layout.setContentsMargins(12, 12, 12, 8)
         top_layout.setSpacing(8)
 
-        title = QLabel("DISCOS & VOLUMES")
+        title = QLabel("Discos e volumes")
         title.setObjectName("SectionTitle")
         top_layout.addWidget(title)
 
@@ -60,7 +60,7 @@ class SidebarWidget(QWidget):
         hw_layout.setContentsMargins(12, 10, 12, 12)
         hw_layout.setSpacing(6)
 
-        hw_title = QLabel("HARDWARE / VOLUME")
+        hw_title = QLabel("Detalhes do volume")
         hw_title.setObjectName("SectionTitle")
         hw_layout.addWidget(hw_title)
 
@@ -81,7 +81,7 @@ class SidebarWidget(QWidget):
             ("Criptografia", "crypto"),
         ]
         for row, (label_text, key) in enumerate(labels):
-            k_lbl = QLabel(f"{label_text} :")
+            k_lbl = QLabel(label_text)
             k_lbl.setObjectName("QuietText")
             v_lbl = QLabel("—")
             v_lbl.setObjectName("MutedText")
