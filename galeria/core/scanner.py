@@ -7,23 +7,22 @@ import time
 from dataclasses import dataclass, field
 from threading import Event
 
+from PIL import features
+
 from galeria.core.collections import COLLECTION_DIR
 from galeria.core.volume_paths import volume_relative
 from galeria.core.volumes import read_mount_ids
 
 
-IMAGE_EXTENSIONS = frozenset(
-    {
-        ".jpg",
-        ".jpeg",
-        ".png",
-        ".webp",
-        ".gif",
-        ".bmp",
-        ".tiff",
-        ".tif",
-    }
-)
+IMAGE_EXTENSIONS = frozenset({
+    ".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".apng", ".webp", ".gif",
+    ".bmp", ".tiff", ".tif", ".ico", ".tga", ".pcx", ".psd",
+    ".pbm", ".pgm", ".ppm", ".pnm",
+})
+if "avif" in features.get_supported():
+    IMAGE_EXTENSIONS |= {".avif", ".avifs"}
+if features.check("jpg_2000"):
+    IMAGE_EXTENSIONS |= {".jp2", ".j2k"}
 
 SKIP_DIR_NAMES = frozenset(
     {"lost+found", "node_modules", "__pycache__", ".git", ".venv", ".galeria_trash", COLLECTION_DIR}

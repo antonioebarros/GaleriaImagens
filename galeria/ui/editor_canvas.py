@@ -11,6 +11,8 @@ from PIL import Image
 
 
 class EditorCanvas(QGraphicsView):
+    zoom_changed = Signal(float)
+    selected = Signal(tuple)
     cropped = Signal(tuple)
     stroked = Signal(list)
     text_position = Signal(tuple)
@@ -22,6 +24,15 @@ class EditorCanvas(QGraphicsView):
         self._pixmap.setTransformationMode(Qt.SmoothTransformation)
         self._guides = self.scene().addRect(QRectF(), QPen(Qt.NoPen))
         self._guides.setFlag(QGraphicsItem.ItemClipsChildrenToShape)
+        selection_pen = QPen(QColor("#FFFFFF"), 2, Qt.DashLine)
+        selection_pen.setCosmetic(True)
+        base_pen = QPen(QColor("#101113"), 2)
+        base_pen.setCosmetic(True)
+        self._selection = self.scene().addRect(QRectF(), base_pen)
+        self._selection_dashes = QGraphicsRectItem(self._selection)
+        self._selection_dashes.setPen(selection_pen)
+        self._selection.setZValue(5)
+        self._selection.hide()
         self._text = QGraphicsPixmapItem(self._guides)
         self._text.setTransformationMode(Qt.SmoothTransformation)
         outline = QPen(QColor("#48C9FF"), 2, Qt.DashLine)
@@ -70,6 +81,13 @@ class EditorCanvas(QGraphicsView):
                 self.set_text_position(self._text_anchor)
             self.fit_image()
 
+    def set_selection(self, box) -> None:
+        self._selection.setVisible(box is not None)
+        if box:
+            left, top, right, bottom = box
+            self._selection.setRect(QRectF(left, top, right - left, bottom - top))
+            self._selection_dashes.setRect(self._selection.rect())
+
     def discard(self) -> None:
         self._clear_gesture()
         self.clear_text()
@@ -80,6 +98,21 @@ class EditorCanvas(QGraphicsView):
             self._fit = True
             self.resetTransform()
             self.fitInView(self.sceneRect(), Qt.KeepAspectRatio)
+            self.zoom_changed.emit(self.transform().m11())
+
+    def zoom(self, factor: float) -> None:
+        scale = self.transform().m11()
+        target = max(0.005, min(24, scale * factor))
+        if (target - scale) * (factor - 1) <= 0:
+            return
+        self._fit = False
+        self.scale(target / scale, target / scale)
+        self.zoom_changed.emit(target)
+
+    def actual_size(self) -> None:
+        self._fit = False
+        self.resetTransform()
+        self.zoom_changed.emit(1.0)
 
     def set_tool(self, mode: str, size: int, color: QColor) -> None:
         self._clear_gesture()
@@ -151,7 +184,7 @@ class EditorCanvas(QGraphicsView):
         rect = self.sceneRect()
         if rect.isEmpty() or (not clamp and not rect.contains(position)):
             return None
-        crop = self._mode == "crop"
+        crop = self._mode in ("crop", "select")
         return (
             max(0, min(round(position.x()), int(rect.width()) - (not crop))),
             max(0, min(round(position.y()), int(rect.height()) - (not crop))),
@@ -180,7 +213,7 @@ class EditorCanvas(QGraphicsView):
         point = self._point(event)
         if point is not None:
             self._points = [point]
-            if self._mode == "crop":
+            if self._mode in ("crop", "select"):
                 pen = QPen(QColor("#48C9FF"), 2, Qt.DashLine)
                 pen.setCosmetic(True)
                 self._overlay = self.scene().addRect(QRectF(), pen)
@@ -210,7 +243,7 @@ class EditorCanvas(QGraphicsView):
             return
         point = self._point(event, clamp=True)
         if point is not None and self._overlay is not None:
-            if self._mode == "crop":
+            if self._mode in ("crop", "select"):
                 self._overlay.setRect(QRectF(QPointF(*self._points[0]), QPointF(*point)).normalized())
             elif self._stroke_path is not None and point != self._points[-1]:
                 self._points.append(point)
@@ -247,10 +280,11 @@ class EditorCanvas(QGraphicsView):
         event.accept()
         if point is None:
             return
-        if self._mode == "crop":
+        if self._mode in ("crop", "select"):
             rect = QRectF(QPointF(*points[0]), QPointF(*point)).normalized()
             if rect.width() >= 1 and rect.height() >= 1:
-                self.cropped.emit((int(rect.left()), int(rect.top()), int(rect.right()), int(rect.bottom())))
+                signal = self.selected if self._mode == "select" else self.cropped
+                signal.emit((int(rect.left()), int(rect.top()), int(rect.right()), int(rect.bottom())))
         elif self._mode == "text":
             self.text_position.emit(points[0])
         else:
@@ -270,11 +304,7 @@ class EditorCanvas(QGraphicsView):
     def wheelEvent(self, event) -> None:
         delta = event.angleDelta().y()
         if delta:
-            factor = 1.15 if delta > 0 else 1 / 1.15
-            scale = self.transform().m11() * factor
-            if 0.005 <= scale <= 24:
-                self._fit = False
-                self.scale(factor, factor)
+            self.zoom(1.15 if delta > 0 else 1 / 1.15)
         event.accept()
 
     def resizeEvent(self, event) -> None:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import tempfile
-from collections import deque
+from dataclasses import dataclass, replace
 from collections.abc import Callable, Sequence
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageOps
@@ -29,6 +29,32 @@ def _memory(image: Image.Image) -> int:
     return image.width * image.height * 4
 
 
+@dataclass(frozen=True)
+class Layer:
+    name: str
+    pixels: Image.Image
+    visible: bool = True
+
+
+@dataclass(frozen=True)
+class Revision:
+    label: str
+    layers: tuple[Layer, ...]
+    active: int
+    thumbnail: Image.Image
+    token: object
+
+
+def composite(layers: tuple[Layer, ...]) -> Image.Image:
+    visible = [layer.pixels for layer in layers if layer.visible]
+    if not visible:
+        return Image.new("RGBA", layers[0].pixels.size)
+    result = visible[0]
+    for pixels in visible[1:]:
+        result = Image.alpha_composite(result, pixels)
+    return result
+
+
 class ImageDocument:
     def __init__(self, path: str) -> None:
         with Image.open(path) as source:
@@ -36,43 +62,135 @@ class ImageDocument:
             self.first_frame_only = getattr(source, "n_frames", 1) > 1
             oriented = ImageOps.exif_transpose(source)
             self.exif = oriented.info.get("exif", b"")
-            self.image = oriented.convert("RGBA")
-            self.image.info.clear()
-        self._undos: deque[Image.Image] = deque()
-        self._redos: list[Image.Image] = []
-        self._undo_bytes = 0
+            pixels = oriented.convert("RGBA")
+            pixels.info.clear()
+        self.history: list[Revision] = []
+        self.index = -1
+        self.selection: tuple[int, int, int, int] | None = None
+        self._next_layer = 1
+        self._commit("Original", (Layer("Fundo", pixels),), 0)
+        self._saved = self.current.token
+
+    @property
+    def current(self) -> Revision:
+        return self.history[self.index]
+
+    @property
+    def dirty(self) -> bool:
+        return self.current.token is not self._saved
 
     @property
     def can_undo(self) -> bool:
-        return bool(self._undos)
+        return self.index > 0
 
     @property
     def can_redo(self) -> bool:
-        return bool(self._redos)
+        return self.index + 1 < len(self.history)
 
-    def _push_undo(self) -> None:
-        self._undos.append(self.image)
-        self._undo_bytes += _memory(self.image)
-        while self._undo_bytes > HISTORY_BYTES:
-            self._undo_bytes -= _memory(self._undos.popleft())
+    def _commit(self, label: str, layers: tuple[Layer, ...], active: int) -> None:
+        image = composite(layers)
+        scale = min(64 / image.width, 48 / image.height, 1)
+        thumbnail = image.resize((max(1, round(image.width * scale)), max(1, round(image.height * scale))))
+        revision = Revision(label, layers, active, thumbnail, object())
+        # Unchanged layers share pixels across revisions. Count each buffer only once.
+        seen = {id(layer.pixels) for layer in layers}
+        used = 0
+        start = self.index + 1
+        for i in range(self.index, max(-1, self.index - 99), -1):
+            for layer in self.history[i].layers:
+                if id(layer.pixels) not in seen:
+                    used += _memory(layer.pixels)
+                    seen.add(id(layer.pixels))
+            if used > HISTORY_BYTES and i != self.index:
+                break
+            start = i
+        self.history = self.history[start:self.index + 1] + [revision]
+        self.index = len(self.history) - 1
+        self.image = image
 
-    def apply(self, operation: Callable[[Image.Image], Image.Image]) -> None:
-        edited = operation(self.image)
-        validate_size(*edited.size)
-        self._push_undo()
-        self._redos.clear()
-        self.image = edited
+    def select_layer(self, index: int) -> None:
+        if 0 <= index < len(self.current.layers):
+            self.history[self.index] = replace(self.current, active=index)
+
+    def layer_action(self, action: str) -> None:
+        layers = list(self.current.layers)
+        i = self.current.active
+        layer = layers[i]
+        if action in ("new", "duplicate", "extract"):
+            if len(layers) >= 32 or _memory(self.image) * (len(layers) + 1) > 512 * 1024**2:
+                raise ValueError("Limite de camadas atingido para esta imagem.")
+            pixels = layer.pixels if action == "duplicate" else Image.new("RGBA", self.image.size)
+            if action == "extract":
+                if not self.selection:
+                    return
+                pixels.paste(layer.pixels.crop(self.selection), self.selection[:2])
+            i += 1
+            layers.insert(i, Layer(f"Camada {self._next_layer}", pixels))
+            self._next_layer += 1
+            label = {"new": "Nova camada", "duplicate": "Duplicar camada", "extract": "Copiar seleção"}[action]
+        elif action == "delete" and len(layers) > 1:
+            layers.pop(i)
+            i = min(i, len(layers) - 1)
+            label = "Excluir camada"
+        elif action == "toggle":
+            layers[i] = replace(layer, visible=not layer.visible)
+            label = "Ocultar camada" if layer.visible else "Mostrar camada"
+        elif action in ("up", "down"):
+            j = i + (1 if action == "up" else -1)
+            if not 0 <= j < len(layers):
+                return
+            layers[i], layers[j] = layers[j], layers[i]
+            i = j
+            label = "Mover camada"
+        else:
+            return
+        self._commit(label, tuple(layers), i)
+
+    def apply(self, operation: Callable[[Image.Image], Image.Image], label: str = "Edição",
+              *, whole: bool = False) -> None:
+        layers = list(self.current.layers)
+        i = self.current.active
+        if whole:
+            first = operation(layers[0].pixels)
+            validate_size(*first.size)
+            if _memory(first) * len(layers) > 512 * 1024**2:
+                raise ValueError("Reduza o tamanho ou o número de camadas.")
+            layers[0] = replace(layers[0], pixels=first)
+            for j in range(1, len(layers)):
+                layers[j] = replace(layers[j], pixels=operation(layers[j].pixels))
+        else:
+            layer = layers[i]
+            if not layer.visible:
+                raise ValueError("Mostre a camada ativa antes de editar.")
+            edited = operation(layer.pixels)
+            if edited.size != self.image.size and len(layers) > 1:
+                raise ValueError("Redimensione todas as camadas juntas.")
+            if self.selection and edited.size == self.image.size:
+                clipped = layer.pixels.copy()
+                clipped.paste(edited.crop(self.selection), self.selection[:2])
+                edited = clipped
+            if edited == layer.pixels:
+                return
+            layers[i] = replace(layer, pixels=edited)
+        validate_size(*layers[i].pixels.size)
+        clear = whole or layers[i].pixels.size != self.image.size
+        self._commit(label, tuple(layers), i)
+        if clear:
+            self.selection = None
+
+    def jump(self, index: int) -> None:
+        if 0 <= index < len(self.history) and index != self.index:
+            image = composite(self.history[index].layers)
+            if image.size != self.image.size:
+                self.selection = None
+            self.index = index
+            self.image = image
 
     def undo(self) -> None:
-        if self._undos:
-            self._redos.append(self.image)
-            self.image = self._undos.pop()
-            self._undo_bytes -= _memory(self.image)
+        self.jump(self.index - 1)
 
     def redo(self) -> None:
-        if self._redos:
-            self._push_undo()
-            self.image = self._redos.pop()
+        self.jump(self.index + 1)
 
     def export(
         self,
@@ -112,6 +230,7 @@ class ImageDocument:
             if validate_destination is not None:
                 validate_destination()
             rename_new(temporary, destination)
+            self._saved = self.current.token
         finally:
             if os.path.lexists(temporary):
                 os.unlink(temporary)

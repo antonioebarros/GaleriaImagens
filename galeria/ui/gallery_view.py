@@ -6,7 +6,7 @@ import os
 from threading import Event
 from typing import Callable, TypeVar
 from PySide6.QtCore import QObject, QRunnable, QSize, Qt, QThreadPool, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QIcon, QImage, QImageReader, QPixmap
+from PySide6.QtGui import QDesktopServices, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -49,6 +49,7 @@ from galeria.core.scanner import (
 from galeria.core.volumes import VolumeInfo, format_bytes, read_mount_ids
 from galeria.core.volume_paths import volume_relative
 
+from galeria.ui.image_loader import read_image
 from galeria.ui.collection_bar import CollectionBar
 
 THUMB_SIZE = 148
@@ -92,13 +93,7 @@ class _ThumbTask(QRunnable):
             volume_relative(self._mp, self._path, mount_ids=mounts)
         except (OSError, ValueError):
             return
-        reader = QImageReader(self._path)
-        reader.setAutoTransform(True)
-        orig = reader.size()
-        if orig.isValid() and (orig.width() > self._size or orig.height() > self._size):
-            scaled = orig.scaled(self._size, self._size, Qt.KeepAspectRatio)
-            reader.setScaledSize(scaled)
-        img = reader.read()
+        img = read_image(self._path, self._size)
         if not self._cancelled.is_set() and not img.isNull():
             try:
                 self._signals.thumb_ready.emit(self._gen, self._mp, self._path, img)
@@ -274,12 +269,12 @@ class GalleryView(QWidget):
 
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 14, 16, 8)
+        layout.setContentsMargins(20, 16, 20, 12)
         layout.setSpacing(10)
 
         # Header row
         header_row = QHBoxLayout()
-        self._header_title = QLabel("Selecione um volume na barra lateral")
+        self._header_title = QLabel("Abra Discos para escolher um volume")
         self._header_title.setObjectName("HeaderTitle")
         self._header_title.setTextFormat(Qt.PlainText)
         self._header_title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -292,7 +287,7 @@ class GalleryView(QWidget):
         self._trash_btn.clicked.connect(self._on_toggle_trash_mode)
         header_row.addWidget(self._trash_btn)
 
-        self._hidden_btn = QPushButton("Ocultos: OFF")
+        self._hidden_btn = QPushButton("Mostrar ocultos")
         self._hidden_btn.setCheckable(True)
         self._hidden_btn.setToolTip("Exibir pastas e imagens iniciadas com '.'")
         self._hidden_btn.clicked.connect(self._on_toggle_hidden)
@@ -307,13 +302,13 @@ class GalleryView(QWidget):
         self._volume_menu_btn.setMenu(volume_menu)
         header_row.addWidget(self._volume_menu_btn)
 
-        layout.addLayout(header_row)
 
         # Metrics row
         self._metrics_lbl = QLabel()
         self._metrics_lbl.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self._metrics_lbl.setObjectName("MutedText")
         layout.addWidget(self._metrics_lbl)
+        layout.addLayout(header_row)
 
         # Navigation, sort & filter bar
         nav_row = QHBoxLayout()
@@ -373,13 +368,14 @@ class GalleryView(QWidget):
 
         # Grid list widget
         self._grid = QListWidget()
+        self._grid.setObjectName("ImageGrid")
         self._grid.setViewMode(QListView.IconMode)
         self._grid.setResizeMode(QListView.Adjust)
         self._grid.setMovement(QListView.Static)
         self._grid.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self._grid.setSpacing(10)
         self._grid.setIconSize(QSize(THUMB_SIZE, THUMB_SIZE))
-        self._grid.setGridSize(QSize(THUMB_SIZE + 28, THUMB_SIZE + 44))
+        self._grid.setGridSize(QSize(THUMB_SIZE + 28, THUMB_SIZE + 56))
         self._grid.setWordWrap(True)
         self._grid.itemClicked.connect(self._on_grid_item_clicked)
         self._grid.itemDoubleClicked.connect(self._on_grid_item_double_clicked)
@@ -444,6 +440,7 @@ class GalleryView(QWidget):
 
         if volume is None:
             self._header_title.setText("Nenhum volume selecionado")
+            self._header_title.setToolTip("")
             self._metrics_lbl.clear()
             self._breadcrumb_lbl.setText("—")
             self._trash_btn.setText("🗑 Lixeira (0)")
@@ -451,10 +448,10 @@ class GalleryView(QWidget):
             return
 
         crypto = " · LUKS" if volume.is_encrypted else ""
-        self._header_title.setText(
+        self._header_title.setText(volume.label or os.path.basename(volume.mountpoint) or "Sistema")
+        self._header_title.setToolTip(
             f"{volume.device_path} — {volume.disk_model} [{volume.disk_media} · {volume.disk_tran}{crypto}]"
         )
-        self._header_title.setToolTip(self._header_title.text())
         self._metrics_lbl.setText(
             f"{format_bytes(volume.free_bytes)} livres de {format_bytes(volume.total_bytes)}"
         )
@@ -540,7 +537,7 @@ class GalleryView(QWidget):
 
     def _on_toggle_hidden(self, checked: bool) -> None:
         self._show_hidden = checked
-        self._hidden_btn.setText(f"Ocultos: {'ON' if checked else 'OFF'}")
+        self._hidden_btn.setText("✓ Mostrar ocultos" if checked else "Mostrar ocultos")
         if not checked:
             if self._volume is not None:
                 self._cancel_workers()
@@ -569,7 +566,7 @@ class GalleryView(QWidget):
 
     def _on_toggle_select_mode(self, checked: bool) -> None:
         self._select_mode = checked
-        self._select_btn.setText("Selecionar: ON" if checked else "Selecionar")
+        self._select_btn.setText("✓ Selecionar" if checked else "Selecionar")
         self._grid.setSelectionMode(
             QAbstractItemView.MultiSelection if checked else QAbstractItemView.ExtendedSelection
         )

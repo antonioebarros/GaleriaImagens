@@ -30,7 +30,7 @@ def main() -> int:
     args = parser.parse_args()
     app = QApplication(sys.argv[:1])
     app.setApplicationName(APP_NAME)
-    app.setWindowIcon(QIcon(str(Path(__file__).resolve().with_name("icone.png"))))
+    app.setWindowIcon(QIcon(str(Path(__file__).resolve().with_name("icone2.png"))))
     app.setDesktopFileName("galeria-imagens")
     # Disable Qt's global pixmap cache so nothing lingers outside our controlled RamCache
     QPixmapCache.setCacheLimit(0)

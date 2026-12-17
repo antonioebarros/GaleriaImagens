@@ -12,8 +12,16 @@ from galeria.core.collections import CollectionStore
 from galeria.core.file_ops import list_trash
 from galeria.core.volumes import DiskInfo, VolumeInfo
 from galeria.themes import CALMA_GRAFITE
+from galeria.themes.appearance import Appearance, COLORS
 from galeria.ui.main_window import MainWindow
 from galeria.ui.single_image_window import SingleImageWindow
+
+
+@pytest.fixture(autouse=True)
+def isolated_preferences(tmp_path, monkeypatch):
+    from PySide6.QtCore import QSettings
+    settings = QSettings(str(tmp_path.parent / (tmp_path.name + ".ini")), QSettings.IniFormat)
+    monkeypatch.setattr("galeria.themes.appearance.QSettings", lambda *_: settings)
 
 
 @pytest.fixture(scope="module")
@@ -48,7 +56,7 @@ def test_system_viewer_opens_only_the_given_folder_and_supports_fullscreen(appli
     application.processEvents()
     try:
         assert window.windowTitle() == f"{original.name} — Pixora"
-        assert CALMA_GRAFITE.bg_base in window.styleSheet()
+        assert Appearance().theme().bg_base in window.styleSheet()
         assert set(window._paths) == {original, tmp_path / "z.png"}
         window._advance(-1)
         assert window.windowTitle() == "z.png — Pixora"
@@ -93,6 +101,8 @@ def gallery_window(application, tmp_path, monkeypatch):
         _wait_until(lambda: window._gallery._scan_result is not None)
         yield window, disks
     finally:
+        if window._editor:
+            window._editor.discard()
         window.close()
         QThreadPool.globalInstance().waitForDone(2000)
         application.processEvents()
@@ -133,7 +143,7 @@ def test_collections_themes_and_nested_panels(gallery_window, tmp_path, monkeypa
     viewer._active.close_viewer()
     assert [Path(panel.current_path()).name for panel in viewer._panels(viewer._root)] == ["a.png", "b.png"]
     themes = next(combo for combo in window.findChildren(QComboBox) if combo.accessibleName() == "Tema")
-    assert themes.currentText() == "Calma Grafite"
+    assert themes.currentText() == "Fósforo"
     themes.setCurrentIndex(themes.findText("Claro"))
     assert window._theme.name == "light"
     themes.setCurrentIndex(themes.findText("Calma Grafite"))
@@ -157,7 +167,7 @@ def test_editor_crops_and_saves_copy_then_closes_when_volume_is_removed(
     editor = window._editor
     assert editor is not None
     _wait_until(lambda: editor.isVisible() and editor._canvas.viewport().width() > 100)
-    editor._mode.setCurrentIndex(1)
+    editor._tools.buttons["crop"].click()
     canvas = editor._canvas
     first = canvas.mapFromScene(4, 4)
     last = canvas.mapFromScene(40, 20)
@@ -219,7 +229,7 @@ def _open_editor(window):
 def test_text_preview_can_be_dragged_before_applying(gallery_window):
     window, _ = gallery_window
     editor = _open_editor(window)
-    editor._mode.setCurrentIndex(editor._mode.findData("text"))
+    editor._tools.buttons["text"].click()
     QTest.qWait(20)
     canvas = editor._canvas
     QTest.mouseClick(canvas.viewport(), Qt.LeftButton, pos=canvas.mapFromScene(5, 5))
@@ -261,7 +271,7 @@ def test_text_preview_can_be_dragged_before_applying(gallery_window):
 def test_stroke_preview_starts_at_the_mouse_press(gallery_window, tool, color):
     window, _ = gallery_window
     editor = _open_editor(window)
-    editor._mode.setCurrentIndex(editor._mode.findData(tool))
+    editor._tools.buttons[tool].click()
     editor._hex.setText("#00FF55")
     editor._size.setValue(3)
     QTest.qWait(20)
@@ -283,7 +293,7 @@ def test_stroke_preview_starts_at_the_mouse_press(gallery_window, tool, color):
 def test_middle_button_drags_the_canvas_without_applying_an_edit(gallery_window, mode):
     window, _ = gallery_window
     editor = _open_editor(window)
-    editor._mode.setCurrentIndex(editor._mode.findData(mode))
+    editor._tools.buttons[mode].click()
     QTest.qWait(20)
     canvas = editor._canvas
     canvas.scale(3, 3)
@@ -300,7 +310,7 @@ def test_middle_button_drags_the_canvas_without_applying_an_edit(gallery_window,
     assert bar.value() == before - 75
     assert canvas._pan_position is None
     assert not editor._document.can_undo
-    assert editor._mode.currentData() == mode
+    assert editor._tools.mode == mode
 
 
 def test_trash_buttons_move_and_permanently_remove_only_the_selected_item(
@@ -354,3 +364,135 @@ def test_editor_can_send_its_original_to_the_volume_trash(gallery_window, tmp_pa
     assert window._viewer._root is None
     assert not (tmp_path / "a.png").exists()
     assert [entry.name for entry in list_trash(str(tmp_path))] == ["a.png"]
+
+def test_live_appearance_and_restore(gallery_window):
+    window, _ = gallery_window
+    dialog = window._preferences
+    dialog.open()
+    for button in dialog.colors.buttons():
+        button.click()
+        assert window._theme.accent_blue == COLORS[button.accessibleName()]
+        assert button.text() == "✓"
+    for level in (0, 50, 100):
+        dialog.slider.setValue(level)
+        assert ("qradialgradient" in window.styleSheet()) == bool(level)
+    dialog.colors.button(2).click()
+    dialog.slider.setValue(35)
+    dialog.close()
+    assert Appearance.load() == Appearance("Fósforo", "Lavanda", 35)
+
+
+def test_disks_toggle_preserves_gallery(gallery_window):
+    window, _ = gallery_window
+    result = window._gallery._scan_result
+    assert not window._sidebar.isVisible()
+    window._disks.click()
+    assert window._sidebar.isVisible()
+    QTest.keyClick(window, Qt.Key_F9)
+    _wait_until(lambda: not window._sidebar.isVisible())
+    assert window._gallery._scan_result is result
+
+
+def test_editor_properties_and_zoom(gallery_window):
+    editor = _open_editor(gallery_window[0])
+    assert editor._tools.mode == "pan"
+    assert not editor._size.isVisible()
+    editor._tools.buttons["brush"].click()
+    assert editor._size.isVisible() and editor._hex.isVisible()
+    editor._tools.buttons["eraser"].click()
+    assert editor._size.isVisible() and not editor._hex.isVisible()
+    editor._canvas.actual_size()
+    assert editor._zoom.text() == "100%"
+    editor._canvas.zoom(1.25)
+    assert editor._zoom.text() == "125%"
+    assert not editor._document.can_undo
+
+
+def test_adjustments_preview_and_reset(gallery_window, monkeypatch):
+    from PySide6.QtWidgets import QLabel, QPushButton, QSlider
+
+    editor = _open_editor(gallery_window[0])
+
+    def compare_preview(dialog):
+        slider = dialog.findChildren(QSlider)[0]
+        preview = next(label for label in dialog.findChildren(QLabel) if not label.pixmap().isNull())
+        buttons = {button.text(): button for button in dialog.findChildren(QPushButton)}
+        before = preview.pixmap().toImage()
+        slider.setValue(40)
+        after = preview.pixmap().toImage()
+        assert before != after
+        compare = buttons["Segure para ver o antes"]
+        QTest.mousePress(compare, Qt.LeftButton)
+        assert preview.pixmap().toImage() == before
+        QTest.mouseRelease(compare, Qt.LeftButton)
+        assert preview.pixmap().toImage() == after
+        buttons["Redefinir"].click()
+        assert slider.value() == 100
+        return QDialog.Accepted
+
+    monkeypatch.setattr(QDialog, "exec", compare_preview)
+    editor._adjust()
+    assert not editor._document.can_undo
+
+
+def test_editor_selection_layers_and_history(gallery_window):
+    editor = _open_editor(gallery_window[0])
+    editor._tools.buttons["select"].click()
+    canvas = editor._canvas
+    first = canvas.mapFromScene(4, 4)
+    last = canvas.mapFromScene(40, 20)
+    QTest.mousePress(canvas.viewport(), Qt.LeftButton, pos=first)
+    QTest.mouseMove(canvas.viewport(), last)
+    QTest.mouseRelease(canvas.viewport(), Qt.LeftButton, pos=last)
+    assert editor._document.selection == (4, 4, 40, 20)
+    editor._layer_action("extract")
+    assert editor._layers.count() == 2
+    editor._layers.setCurrentRow(1)
+    assert editor._document.current.active == 0
+    editor._actions["toggle"].click()
+    assert editor._document.image.getbbox() == (4, 4, 40, 20)
+    editor._tabs.setCurrentIndex(2)
+    assert editor._history.count() == 3
+    assert not editor._history.item(1).icon().isNull()
+    editor._history.setCurrentRow(0)
+    assert editor._layers.count() == 1
+    editor._redo.click()
+    assert editor._layers.count() == 2
+    QTest.qWait(30)
+    QTest.keyClick(editor, Qt.Key_D, Qt.ControlModifier)
+    assert editor._document.selection is None
+
+
+def test_exit_save_cancel_discard(gallery_window, monkeypatch, tmp_path):
+    window, _ = gallery_window
+    editor = _open_editor(window)
+    editor._layer_action("new")
+    answers = iter(["Continuar editando", "Salvar cópia…", "Salvar cópia…"])
+
+    def answer(box):
+        name = next(answers)
+        next(b for b in box.buttons() if b.text() == name).click()
+
+    monkeypatch.setattr(QMessageBox, "exec", answer)
+    editor.close()
+    assert window._editor is editor and editor.isVisible()
+    monkeypatch.setattr(QFileDialog, "exec", lambda _: QDialog.Rejected)
+    editor.reject()
+    assert editor._document.dirty
+    target = tmp_path / "exportada.png"
+    monkeypatch.setattr(QFileDialog, "exec", lambda _: QDialog.Accepted)
+    monkeypatch.setattr(QFileDialog, "selectedFiles", lambda _: [str(target)])
+    editor.reject()
+    assert target.exists() and window._editor is None
+
+
+def test_exit_with_draft(gallery_window, monkeypatch):
+    window, _ = gallery_window
+    editor = _open_editor(window)
+    editor._tools.buttons["text"].click()
+    editor._text_tool._content.setPlainText("Rascunho")
+    def discard(box):
+        next(b for b in box.buttons() if b.text() == "Descartar").click()
+    monkeypatch.setattr(QMessageBox, "exec", discard)
+    QTest.keyClick(editor, Qt.Key_Escape)
+    assert window._editor is None

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import os
+
+from galeria.ui.image_loader import read_image
 from PySide6.QtCore import QPoint, Qt, QUrl, Signal
 from PySide6.QtGui import (
     QDesktopServices,
-    QImageReader,
     QKeyEvent,
     QMouseEvent,
     QPainter,
@@ -260,9 +261,7 @@ class ImageViewer(QWidget):
         except (OSError, ValueError):
             img = None
         else:
-            reader = QImageReader(entry.path)
-            reader.setAutoTransform(True)
-            img = reader.read()
+            img = read_image(entry.path)
         if img is None or img.isNull():
             self._view.set_pixmap(QPixmap())
             self._title_lbl.setText(f"{entry.name} (erro ao carregar)")

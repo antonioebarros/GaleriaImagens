@@ -6,7 +6,7 @@ from PIL import Image
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QImage, QPainter
 from PySide6.QtWidgets import (
-    QFontComboBox, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget,
+    QFontComboBox, QFormLayout, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from galeria.core.image_document import validate_size
@@ -29,12 +29,12 @@ class TextTool(QWidget):
         self._content.textChanged.connect(self.changed)
         layout.addWidget(self._content)
 
-        row = QHBoxLayout()
+        form = QFormLayout()
         self._font = QFontComboBox()
         self._font.setAccessibleName("Fonte")
         self._font.currentFontChanged.connect(lambda _font: self.changed.emit())
-        row.addWidget(QLabel("Fonte"))
-        row.addWidget(self._font, 1)
+        layout.addWidget(QLabel("Fonte"))
+        layout.addWidget(self._font)
         self._size, self._angle = QSpinBox(), QSpinBox()
         self._size.setAccessibleName("Tamanho do texto")
         self._size.setRange(8, 512)
@@ -45,8 +45,9 @@ class TextTool(QWidget):
         self._angle.setSuffix("°")
         for label, control in (("Tamanho", self._size), ("Ângulo", self._angle)):
             control.valueChanged.connect(lambda _value: self.changed.emit())
-            row.addWidget(QLabel(label))
-            row.addWidget(control)
+            form.addRow(label, control)
+        layout.addLayout(form)
+        row = QHBoxLayout()
         cancel = QPushButton("Cancelar")
         cancel.clicked.connect(self.canceled)
         row.addWidget(cancel)
@@ -59,6 +60,9 @@ class TextTool(QWidget):
 
     def focus_input(self) -> None:
         self._content.setFocus()
+
+    def has_draft(self) -> bool:
+        return bool(self._content.toPlainText().strip())
 
     def clear(self) -> None:
         self._content.clear()

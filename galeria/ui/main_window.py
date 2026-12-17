@@ -5,7 +5,6 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QFrame,
-    QComboBox,
     QHBoxLayout,
     QLabel,
     QMainWindow,
@@ -26,7 +25,9 @@ from galeria.core.volumes import (
     read_mount_ids,
     read_proc_mounts_signature,
 )
-from galeria.themes import CALMA_GRAFITE, THEMES, Theme, build_stylesheet
+from galeria.themes import THEMES, Theme, build_stylesheet
+from galeria.themes.appearance import Appearance
+from galeria.ui.appearance import AppearanceDialog, ButtonFocus
 from galeria.ui.gallery_view import GalleryView
 from galeria.ui.image_editor import ImageEditor
 from galeria.ui.tiled_viewer import TiledViewer
@@ -36,9 +37,15 @@ from galeria.ui.sidebar import SidebarWidget
 class MainWindow(QMainWindow):
     """Main window for Pixora."""
 
-    def __init__(self, theme: Theme = CALMA_GRAFITE) -> None:
+    def __init__(self, theme: Theme | None = None) -> None:
         super().__init__()
-        self._theme = theme
+        ButtonFocus.install()
+        self._appearance = Appearance.load()
+        if theme is not None:
+            for name, preset in THEMES.items():
+                if preset == theme:
+                    self._appearance = Appearance(palette=name)
+        self._theme = theme or self._appearance.theme()
         self._cache = RamCache(max_items=2000)
         self._known_mounts: dict[str, tuple[str, tuple[str, ...]]] = {}
         self._last_proc_mounts = ""
@@ -77,6 +84,15 @@ class MainWindow(QMainWindow):
         top_layout.setContentsMargins(14, 8, 14, 8)
         top_layout.setSpacing(8)
 
+        brand = QLabel(APP_NAME)
+        brand.setObjectName("Brand")
+        top_layout.addWidget(brand)
+        self._disks = QPushButton("Discos")
+        self._disks.setAccessibleName("Discos e volumes")
+        self._disks.setCheckable(True)
+        self._disks.setShortcut("F9")
+        self._disks.setToolTip("Mostrar ou recolher discos e volumes (F9)")
+        top_layout.addWidget(self._disks)
         top_layout.addStretch(1)
 
         refresh_btn = QPushButton("↻ Atualizar")
@@ -88,17 +104,11 @@ class MainWindow(QMainWindow):
         purge_btn.clicked.connect(self._on_purge_ram)
         top_layout.addWidget(purge_btn)
 
-        themes = QComboBox()
-        themes.setAccessibleName("Tema")
-        for label, theme in THEMES.items():
-            themes.addItem(label, theme)
-        index = themes.findData(self._theme)
-        if index < 0:
-            themes.addItem(self._theme.name, self._theme)
-            index = themes.count() - 1
-        themes.setCurrentIndex(index)
-        themes.currentIndexChanged.connect(lambda _index: self._set_theme(themes.currentData()))
-        top_layout.addWidget(themes)
+        self._preferences = AppearanceDialog(self, self._appearance)
+        self._preferences.changed.connect(self._apply_appearance)
+        appearance = QPushButton("Aparência")
+        appearance.clicked.connect(self._preferences.open)
+        top_layout.addWidget(appearance)
 
         help_btn = QPushButton("Ajuda")
         help_btn.clicked.connect(self._show_help)
@@ -113,6 +123,9 @@ class MainWindow(QMainWindow):
         self._sidebar = SidebarWidget()
         self._sidebar.volume_selected.connect(self._on_volume_selected)
         self._outer_splitter.addWidget(self._sidebar)
+        self._outer_splitter.setCollapsible(0, False)
+        self._sidebar.hide()
+        self._disks.toggled.connect(self._sidebar.setVisible)
 
         self._content_splitter = QSplitter(Qt.Horizontal)
         self._content_splitter.setHandleWidth(4)
@@ -154,9 +167,11 @@ class MainWindow(QMainWindow):
 
         root_layout.addWidget(status_bar)
 
-    def _set_theme(self, theme: Theme) -> None:
-        self._theme = theme
-        self.setStyleSheet(build_stylesheet(theme))
+    def _apply_appearance(self, appearance: Appearance) -> None:
+        self._appearance = appearance
+        self._theme = appearance.theme()
+        self.setStyleSheet(build_stylesheet(self._theme))
+        appearance.save()
 
     def _log(self, msg: str) -> None:
         self._status_lbl.setText(msg)
@@ -204,7 +219,7 @@ class MainWindow(QMainWindow):
 
     def _discard_volume(self, mountpoint: str) -> None:
         if self._editor is not None and self._editor.volume.mountpoint == mountpoint:
-            self._editor.reject()
+            self._editor.discard()
         if self._active_volume is not None and self._active_volume.mountpoint == mountpoint:
             self._active_volume = None
         self._gallery.clear_if_mountpoint(mountpoint)
@@ -219,7 +234,7 @@ class MainWindow(QMainWindow):
                 self._log("A montagem mudou. Atualize a lista de volumes.")
                 return
         if self._editor is not None:
-            self._editor.reject()
+            self._editor.discard()
         self._active_volume = volume
         self._viewer.clear()
         self._gallery.set_volume(volume)
@@ -239,7 +254,7 @@ class MainWindow(QMainWindow):
 
     def _on_files_removed(self, paths: list[str]) -> None:
         if self._editor is not None and self._editor.entry.path in paths:
-            self._editor.reject()
+            self._editor.discard()
         self._viewer.discard_paths(paths)
 
     def _on_edit_requested(self, entry: ImageEntry, mountpoint: str) -> None:
@@ -248,7 +263,7 @@ class MainWindow(QMainWindow):
         if volume is None or volume.mountpoint != mountpoint or self._editor is not None:
             return
         try:
-            editor = ImageEditor(entry, volume, self)
+            editor = ImageEditor(entry, volume, self, self._theme)
         except (OSError, ValueError, MemoryError) as exc:
             QMessageBox.warning(self, "Não foi possível abrir o editor", str(exc))
             return
@@ -274,7 +289,7 @@ class MainWindow(QMainWindow):
 
     def _on_purge_ram(self) -> None:
         if self._editor is not None:
-            self._editor.reject()
+            self._editor.discard()
         self._gallery.discard_thumbnails()
         self._viewer.clear()
         count = self._cache.purge_all()
@@ -284,14 +299,14 @@ class MainWindow(QMainWindow):
     def _on_hidden_toggled(self, show_hidden: bool) -> None:
         if not show_hidden:
             if self._editor is not None and self._editor.entry.is_hidden:
-                self._editor.reject()
+                self._editor.discard()
             self._viewer.discard_hidden()
 
     def _show_help(self) -> None:
         QMessageBox.information(
             self,
             f"Ajuda do {APP_NAME}",
-            "• Selecione um volume na barra lateral e abra uma pasta.\n"
+            "• Clique em Discos (F9), selecione um volume e abra uma pasta.\n"
             "• Use Ctrl ou Shift para marcar imagens. O menu Coleções reúne favoritos e álbuns.\n"
             "• Abra uma foto e use Painéis para dividir o visualizador. A próxima foto abre no painel ativo.\n"
             "• Use Editar para transformar a foto e Salvar cópia para exportar.\n"
@@ -303,10 +318,13 @@ class MainWindow(QMainWindow):
         )
 
     def closeEvent(self, event) -> None:
-        self._mount_timer.stop()
-        self._stats_timer.stop()
         if self._editor is not None:
             self._editor.reject()
+            if self._editor is not None:
+                event.ignore()
+                return
+        self._mount_timer.stop()
+        self._stats_timer.stop()
         self._viewer.clear()
         self._gallery.set_volume(None)
         self._cache.purge_all()

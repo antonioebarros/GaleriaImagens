@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from galeria.core.volumes import DiskInfo, VolumeInfo, ascii_bar, format_bytes
+from galeria.core.volumes import DiskInfo, VolumeInfo, format_bytes
 
 
 class SidebarWidget(QWidget):
@@ -115,10 +115,9 @@ class SidebarWidget(QWidget):
 
             for vol in disk.volumes:
                 self._volumes_by_mount[vol.mountpoint] = vol
-                bar = ascii_bar(vol.used_percent, width=6)
-                line1 = f"  └─ {vol.display_tag}"
-                line2 = f"     {bar} {vol.used_percent:.0f}% · livre {format_bytes(vol.free_bytes)}"
-                item = QListWidgetItem(f"{line1}\n{line2}")
+                usage = f"{vol.used_percent:.0f}% usado · {format_bytes(vol.free_bytes)} livres"
+                item = QListWidgetItem(f"{vol.display_tag}\n{usage}")
+                item.setToolTip(f"{vol.display_tag}\n{usage}")
                 item.setData(Qt.UserRole, vol.mountpoint)
                 self._list.addItem(item)
 

@@ -59,3 +59,46 @@ def test_export_rejects_a_destination_created_during_encoding(tmp_path):
         document.export(str(destination), "PNG", validate_destination=validate)
     assert destination.read_bytes() == b"arquivo concorrente"
     assert list(tmp_path.glob(".galeria-export-*")) == []
+
+
+def test_layers_selection_and_saved_revision(tmp_path):
+    source = tmp_path / "base.png"
+    Image.new("RGBA", (10, 8), "red").save(source)
+    doc = ImageDocument(str(source))
+    doc.layer_action("new")
+    doc.selection = (2, 1, 6, 4)
+    doc.apply(lambda image: Image.new("RGBA", image.size, "blue"), "Pintar")
+    assert doc.image.getpixel((1, 1)) == (255, 0, 0, 255)
+    assert doc.image.getpixel((2, 1)) == (0, 0, 255, 255)
+    doc.layer_action("toggle")
+    assert doc.image.getpixel((2, 1)) == (255, 0, 0, 255)
+    doc.undo()
+    doc.export(str(tmp_path / "copy.png"), "PNG")
+    assert not doc.dirty
+    doc.layer_action("down")
+    assert doc.dirty and not doc.can_redo
+    assert doc.image.getpixel((2, 1)) == (255, 0, 0, 255)
+    doc.undo()
+    assert not doc.dirty
+    doc.apply(lambda im: im.crop((0, 0, 1, 8)), "Recorte", whole=True)
+    assert doc.selection is None
+    assert all(layer.pixels.size == (1, 8) for layer in doc.current.layers)
+    doc.jump(0)
+    assert len(doc.current.layers) == 1
+    doc.redo()
+    assert len(doc.current.layers) == 2
+
+
+def test_layer_extraction_and_delete(tmp_path):
+    path = tmp_path / "long.png"
+    Image.new("RGBA", (1, 500), "green").save(path)
+    doc = ImageDocument(str(path))
+    doc.selection = (0, 10, 1, 20)
+    doc.layer_action("extract")
+    assert doc.current.layers[1].pixels.getbbox() == doc.selection
+    doc.layer_action("duplicate")
+    doc.layer_action("delete")
+    doc.undo()
+    assert len(doc.current.layers) == 3
+    doc.redo()
+    assert len(doc.current.layers) == 2

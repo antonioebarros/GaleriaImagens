@@ -18,10 +18,14 @@ APP_NAME = "Pixora"
 # Keep the installed identifier and marker for upgrades and existing MIME associations.
 APP_ID = "galeria-imagens"
 MANAGED = "# Galeria de Imagens: arquivo gerenciado pelo instalador."
-IMAGE_MIME_TYPES = "image/jpeg;image/png;image/webp;image/gif;image/bmp;image/tiff;"
+IMAGE_MIME_TYPES = (
+    "image/jpeg;image/png;image/webp;image/gif;image/bmp;image/tiff;image/avif;image/apng;"
+    "image/vnd.microsoft.icon;image/x-tga;image/x-pcx;image/vnd.adobe.photoshop;image/jp2;"
+    "image/x-portable-bitmap;image/x-portable-graymap;image/x-portable-pixmap;image/x-portable-anymap;"
+)
 SOURCE = Path(__file__).resolve().parents[1]
 REQUIREMENTS = SOURCE / "requirements-linux.txt"
-ICON = SOURCE / "icone.png"
+ICON = SOURCE / "icone2.png"
 QT_CHECK = r"""
 from PIL import features
 from PySide6.QtCore import QLibrary, QLibraryInfo

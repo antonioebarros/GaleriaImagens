@@ -10,14 +10,18 @@ from PySide6.QtGui import QImageReader, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton, QVBoxLayout, QWidget
 
 from galeria import APP_NAME
+from galeria.core.scanner import IMAGE_EXTENSIONS
+from galeria.ui.image_loader import read_image
 from galeria.core.volumes import read_mount_ids
-from galeria.themes import CALMA_GRAFITE, build_stylesheet
+from galeria.themes import build_stylesheet
+from galeria.themes.appearance import Appearance
+from galeria.ui.appearance import ButtonFocus
 from galeria.ui.image_viewer import ZoomPanGraphicsView
 
 
 def folder_images(path: Path) -> list[Path]:
     """Find candidates in the same directory without loading their pixels."""
-    extensions = {"." + bytes(fmt).decode("ascii").lower() for fmt in QImageReader.supportedImageFormats()}
+    extensions = IMAGE_EXTENSIONS | {"." + bytes(fmt).decode("ascii").lower() for fmt in QImageReader.supportedImageFormats()}
     images = [path]
     try:
         for sibling in path.parent.iterdir():
@@ -41,7 +45,8 @@ def _mount_identity(path: Path) -> tuple[str, tuple[str, ...]]:
 class SingleImageWindow(QMainWindow):
     def __init__(self, path: Path) -> None:
         super().__init__()
-        self.setStyleSheet(build_stylesheet(CALMA_GRAFITE))
+        ButtonFocus.install()
+        self.setStyleSheet(build_stylesheet(Appearance.load().theme()))
         selected = path.resolve(strict=True)
         if not selected.is_file():
             raise ValueError("Selecione um arquivo de imagem.")
@@ -104,11 +109,9 @@ class SingleImageWindow(QMainWindow):
         return button
 
     def _load(self, index: int, resolved: Path) -> QPixmap:
-        reader = QImageReader(str(resolved))
-        reader.setAutoTransform(True)
-        pixels = reader.read()
+        pixels = read_image(str(resolved))
         if pixels.isNull() or _mount_identity(resolved) != self._mount:
-            raise ValueError(reader.errorString())
+            raise ValueError("Não foi possível abrir a imagem neste volume.")
         pixmap = QPixmap.fromImage(pixels)
         self._index = index
         self._canvas.set_pixmap(pixmap)

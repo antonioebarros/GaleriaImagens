@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fósforo • Identidade visual</title>
+<link rel="stylesheet" href="tema.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--fundo);color:var(--texto);font:15px var(--fonte)}
+main{max-width:1000px;margin:auto;padding:5vh 32px}
+header,nav,footer,.row,.bar{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header,footer,.bar{justify-content:space-between}
+h1{font-size:30px;letter-spacing:-1.5px;margin:0}
+.logo{width:36px;height:32px;background:repeating-linear-gradient(90deg,var(--acento) 0 4px,transparent 4px 8px);clip-path:polygon(0 32%,22% 32%,22% 0,56% 0,56% 18%,70% 18%,70% 40%,100% 40%,100% 65%,70% 65%,70% 85%,56% 85%,56% 100%,22% 100%,22% 70%,0 70%)}
+button{cursor:pointer;color:inherit;font:inherit;background:none;border:0;border-radius:9px;padding:10px 16px}
+button:hover{background-color:#ffffff15}button:active{transform:translateY(1px)}
+nav{gap:4px;background:#08090a;border:1px solid var(--linha);padding:4px;border-radius:13px;color:var(--secundario)}
+nav [aria-pressed=true]{background:#292a2d;color:white;box-shadow:inset 0 1px #fff2}
+section{margin:44px 0 32px;position:relative}
+section:before{content:"";position:absolute;inset:-8% 0;background:radial-gradient(ellipse at 25% 50%,var(--acento),transparent 68%);opacity:calc(var(--brilho) * .38);transition:opacity .6s;filter:blur(44px);z-index:-1}
+.bar{padding:18px 26px;border-bottom:1px solid var(--linha)}
+b,.lit{color:var(--acento)}
+.deck{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6%;padding:6% 5%}
+.art{position:relative;filter:drop-shadow(0 14px 12px #0008)}
+.art:before{content:"";position:absolute;inset:0;background:var(--acento);filter:blur(48px);opacity:calc(var(--brilho) * .25)}
+svg{display:block;width:100%;position:relative;color:var(--acento)}
+h2{font-size:clamp(32px,4vw,46px);font-weight:550;letter-spacing:-.055em;margin:10px 0 4px}
+p{color:var(--secundario);margin:0;line-height:1.6}
+#wave{height:54px;display:flex;gap:2px;align-items:center;margin-top:24px}
+i{flex:1;background:#ffffff40;border-radius:2px}
+.progresso{margin:8px 0 16px}
+.bar{gap:8px;padding:12px 20px}.bar .lit{margin-left:auto}
+section{overflow:hidden}
+section.ampliada{position:fixed;inset:0;margin:0;z-index:2;overflow:auto;background:var(--painel)}
+section.ampliada .deck{max-width:1200px;margin:auto}
+#restore{margin:32px 0}
+#appearance{font-size:22px;letter-spacing:0;margin:0 0 12px}
+#colors button:focus-visible{outline:2px dashed var(--texto);outline-offset:6px}
+#colors [aria-pressed=true]{box-shadow:none}
+#colors button:hover{transform:scale(1.08)}
+#reference img{display:block;width:100%;height:auto;margin-top:16px}
+#reference a{color:var(--acento)}
+
+footer{padding:8px 0 28px;border-bottom:1px solid var(--linha)}
+#colors{gap:12px}#colors button{background:var(--c);width:26px;height:26px;padding:0;border-radius:50%;color:#111;font-weight:bold}
+
+#code{padding:4%;font:15px/1.85 var(--mono);background:#101113cc;border-radius:0 0 20px 20px}
+pre{margin:0;overflow:auto;font:inherit}hr{border:0;border-top:1px solid var(--linha);margin:24px 0}
+details{padding:22px 0}summary{cursor:pointer}details p{margin-top:12px;max-width:70ch}
+@media(max-width:740px){main{padding:24px 18px}.deck{grid-template-columns:1fr;gap:32px;padding:26px}.art{max-width:360px;width:100%;margin:auto}section{margin:26px 0}.bar{padding:16px;font-size:10px}#code{font-size:12px}}
+</style>
+<main>
+<header><div class="row"><span class="logo"></span><h1>Fósforo</h1></div><nav><button aria-pressed="true">Player</button><button aria-pressed="false">Código</button></nav></header>
+<button id="restore" class="tecla" hidden>Reabrir demonstração</button>
+<section class="janela vidro" aria-label="Demonstração de janela">
+<div class="bar rotulo"><span id="title">01 / Gravador estéreo</span><span class="lit" id="status">● Em pausa</span>
+<div class="comandos">
+<button id="minimize" aria-label="Minimizar demonstração" title="Minimizar">−</button>
+<button id="maximize" aria-label="Maximizar demonstração" title="Maximizar">□</button>
+<button id="close" aria-label="Fechar demonstração" title="Fechar">×</button>
+</div></div>
+<div id="player"><div class="deck">
+<div class="art">
+<svg viewBox="0 0 400 256" role="img" aria-label="Fita cassete com etiqueta de papel e listras coloridas">
+<defs>
+<linearGradient id="shell" x2=".25" y2="1"><stop stop-color="#444549"/><stop offset="1" stop-color="#101113"/></linearGradient>
+<pattern id="lines" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0H4" stroke="#ffffff22"/></pattern>
+<g id="hub"><circle r="26" fill="#121214" stroke="#777"/><circle r="18" stroke="#ddd9cc" stroke-width="7" fill="none"/><circle r="13" stroke="#ddd9cc" stroke-width="6" stroke-dasharray="6 7.61" fill="none"/></g>
+<g id="screw"><circle r="5" fill="#92918a"/><path d="M-3 0H3M0 -3V3" stroke="#111" stroke-width="2"/></g>
+</defs>
+<rect x="2" y="2" width="396" height="252" rx="15" fill="url(#shell)" stroke="#777"/>
+<rect x="6" y="6" width="388" height="244" rx="12" fill="url(#lines)"/>
+<rect x="23" y="20" width="354" height="164" rx="12" fill="#eee9da" stroke="#151515" stroke-width="5"/>
+<path d="M26 78H374V159H26Z" fill="currentColor"/>
+<path d="M26 130H374V146H26ZM26 150H374V155H26Z" fill="#161719"/>
+<text x="40" y="61" font-family="monospace" font-weight="bold" font-size="30">A</text>
+<path d="M78 62H354M78 42H354" stroke="#888"/>
+<rect x="75" y="84" width="250" height="66" rx="32" fill="#202125" stroke="#101113" stroke-width="4"/>
+<rect x="151" y="98" width="98" height="38" rx="6" fill="#090909"/>
+<path d="M186 99H224Q217 117 224 135H186Q193 117 186 99" fill="#747875"/>
+<use href="#hub" x="111" y="117"/><use href="#hub" x="289" y="117"/>
+<text x="39" y="175" font-family="monospace" font-weight="bold" font-size="12">FÓSFORO   /   TYPE I</text><text x="330" y="175" font-family="monospace" font-size="13">C90</text>
+<path d="M61 252L76 201H324L339 252Z" fill="url(#shell)" stroke="#666"/>
+<circle cx="111" cy="232" r="10"/><circle cx="289" cy="232" r="10"/><use href="#screw" x="200" y="214"/><use href="#screw" x="15" y="15"/><use href="#screw" x="385" y="15"/><use href="#screw" x="15" y="241"/><use href="#screw" x="385" y="241"/>
+</svg></div>
+<div><div class="rotulo lit" id="track"></div><h2 id="song"></h2><p>Arquivo sonoro · Síntese ambiente</p>
+<div id="wave" aria-hidden="true"></div><div class="progresso"><span id="elapsed">00:00</span><input aria-label="Posição da faixa" id="seek" type="range" min="0" max="120" value="0"><span>01:00</span></div>
+<div class="transporte">
+<button aria-label="Anterior" id="prev">❙◀</button>
+<button id="play" class="reproduzir" aria-label="Reproduzir">▶</button>
+<button aria-label="Próxima" id="next">▶❙</button>
+</div>
+<div class="volume"><button id="mute" aria-label="Silenciar" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="sound" d="M15 9q3 3 0 6M18 6q6 6 0 12"/></svg></button>
+<input aria-label="Volume" type="range" id="volume" value="50" min="0" max="100">
+<output for="volume" id="level">50%</output></div>
+</div></div></div>
+<div id="code" hidden><pre><span class="rotulo">tema.css</span>
+
+<b>.janela</b> {
+  background: var(--fundo);
+  box-shadow: var(--sombra-janela);
+  border: 1px solid var(--linha);
+  border-radius: var(--janela);
+}</pre><hr><span class="rotulo">Terminal · prévia</span><br><b>~/fosforo $</b> tema atual<br><span id="output"></span> <b>▊</b></div>
+</section>
+<h2 id="appearance">Aparência</h2>
+<footer><div><div class="rotulo">Cor de destaque</div><div id="label" style="margin-top:8px"></div></div><div class="row" id="colors"></div><label>Brilho ambiente <input id="brightness" type="range" min="0" max="100" value="50" style="accent-color:var(--acento);vertical-align:middle"> <output id="percent" for="brightness">50%</output></label></footer>
+<details><summary>Como aplicar o tema</summary><p>Importe tema.css. Combine .janela e .vidro na moldura. Use .tecla em ações comuns, .transporte .reproduzir no controle circular e .rotulo nos metadados. Os comandos da janela atuam apenas nesta demonstração. Troque --acento no elemento raiz para mudar a luz e os destaques juntos.</p><p>Reserve a fonte monoespaçada para código, números e rótulos curtos. Mantenha textos longos sobre uma superfície escura e estável.</p></details>
+<details id="reference"><summary>Referência desktop · Tubee e Rádio Pirata</summary>
+<a href="previa.png"><img src="previa.png" alt="Tubee em Prata e Rádio Pirata em Mel, com molduras flutuantes e comandos integrados"></a>
+<p>Consulte <a href="GUIA.md">GUIA.md</a> e <a href="FOSFORO.md">FOSFORO.md</a> para adaptar os controles a cada programa.</p></details>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const palette={Menta:'#96E6BC',Gelo:'#99D5FF',Lavanda:'#C6B4FF',Rosa:'#FFADCA',Damasco:'#FFBE93',Mel:'#F1D581',Prata:'#DEDDE0'}
+const key='fosforo.aparencia.v1'
+let saved
+try{saved=JSON.parse(localStorage.getItem(key))}catch{}
+let selected='Menta'
+const brightness=$('brightness')
+if(Object.hasOwn(palette,saved?.cor)&&Number.isInteger(saved.brilho)&&saved.brilho>=0&&saved.brilho<=100){
+ selected=saved.cor
+ brightness.value=saved.brilho
+}
+function updateTheme(){
+ const brilho=Number(brightness.value)
+ $('percent').textContent=brilho+'%'
+ document.documentElement.style.setProperty('--brilho',brilho/50)
+ try{localStorage.setItem(key,JSON.stringify({cor:selected,brilho}))}catch{}
+}
+brightness.oninput=updateTheme
+for(const [name,color] of Object.entries(palette)){
+ const button=document.createElement('button')
+ button.title=name
+ button.setAttribute('aria-label',name)
+ button.style.setProperty('--c',color)
+ $('colors').append(button)
+ button.onclick=()=>{
+  selected=name;updateTheme()
+  document.documentElement.style.setProperty('--acento',color)
+  for(const b of $('colors').children){
+   b.setAttribute('aria-pressed',b===button)
+   b.textContent=b===button?'✓':''
+  }
+  $('label').textContent=$('output').textContent=name+'  ·  '+color
+ }
+}
+$('colors').children[Object.keys(palette).indexOf(selected)].click()
+let audio,master,timer,index=0,tick=0,muted=false
+function volume(){
+ const value=Number($('volume').value)
+ if(master)master.gain.setTargetAtTime(muted?0:value/100,audio.currentTime,.015)
+ $('level').textContent=value+'%'
+ $('sound').setAttribute('d',muted?'M15 9l6 6m0-6-6 6':'M15 9q3 3 0 6M18 6q6 6 0 12')
+ $('mute').setAttribute('aria-label',muted?'Ativar som':'Silenciar')
+ $('mute').setAttribute('aria-pressed',muted)
+}
+$('mute').onclick=()=>{muted=!muted;volume()}
+$('volume').oninput=()=>{muted=false;volume()}
+$('seek').oninput=()=>{tick=Number($('seek').value);draw()}
+
+const bars=Array.from({length:72},()=> $('wave').appendChild(document.createElement('i')))
+function draw(){
+ $('seek').value=tick
+ $('elapsed').textContent=tick===120?'01:00':'00:'+String(Math.floor(tick/2)).padStart(2,'0')
+ bars.forEach((bar,i)=>{
+  bar.style.height=12+75*Math.abs(Math.sin(i*1.72+index)*Math.cos(i*.135+index))+'%'
+  bar.style.background=i<=tick*.6?'var(--acento)':''
+ })
+}
+function change(delta){
+ index=(index+delta+3)%3
+ $('song').textContent=['Luz de domingo','Maré baixa','Último trem'][index]
+ $('track').textContent='Lado A  /  Faixa 0'+(index+1)
+ tick=0
+ draw()
+}
+function beat(){
+ if(tick===120)change(1)
+ const osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime
+ osc.frequency.value=[196,165,220][index]*2**([0,7,12,16,9,7,14,12][tick%8]/12)
+ gain.gain.setValueAtTime(0,t)
+ gain.gain.linearRampToValueAtTime(.055,t+.12)
+ gain.gain.exponentialRampToValueAtTime(.0001,t+2)
+ osc.connect(gain).connect(audio.destination)
+ osc.start(t);osc.stop(t+2)
+ draw()
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  document.querySelectorAll('use[href="#hub"]').forEach(el=>el.setAttribute('transform','rotate('+tick*14+' '+el.getAttribute('x')+' 117)'))
+ }
+ tick++
+}
+function pause(){
+ clearInterval(timer);timer=null
+ audio?.suspend()
+ $('play').textContent='▶'
+ $('play').setAttribute('aria-label','Reproduzir')
+ $('status').textContent='● Em pausa'
+}
+$('play').onclick=()=>{
+ if(timer)return pause()
+ audio??=new AudioContext()
+ if(!master){
+  master=audio.createGain()
+  master.connect(audio.destination)
+  volume()
+ }
+ audio.resume()
+ beat();timer=setInterval(beat,500)
+ $('play').textContent='Ⅱ'
+ $('play').setAttribute('aria-label','Pausar')
+ $('status').textContent='● Tocando'
+}
+$('prev').onclick=()=>change(-1)
+$('next').onclick=()=>change(1)
+change(0)
+const panel=document.querySelector('section')
+function expand(on){
+ panel.classList.toggle('ampliada',on)
+ $('maximize').textContent=on?'❐':'□'
+ $('maximize').title=on?'Restaurar':'Maximizar'
+ $('maximize').setAttribute('aria-label',$('maximize').title+' demonstração')
+}
+$('maximize').onclick=()=>expand(!panel.classList.contains('ampliada'))
+document.addEventListener('keydown',event=>{if(event.key==='Escape')expand(false)})
+function hidePanel(close){
+ if(timer)pause()
+ if(close)change(0)
+ expand(false)
+ panel.hidden=true
+ $('restore').hidden=false
+ $('restore').textContent=close?'Reabrir demonstração':'Restaurar demonstração'
+ $('restore').focus()
+}
+$('close').onclick=()=>hidePanel(true)
+$('minimize').onclick=()=>hidePanel(false)
+$('restore').onclick=()=>{
+ panel.hidden=false
+ $('restore').hidden=true
+ $('minimize').focus()
+}
+const tabs=document.querySelectorAll('nav button')
+tabs.forEach((tab,i)=>tab.onclick=()=>{
+ if(panel.hidden)$('restore').click()
+ pause()
+ tabs.forEach(b=>b.setAttribute('aria-pressed',b===tab))
+ $('player').hidden=!!i
+ $('code').hidden=!i
+ $('title').textContent=i?'02 / Editor':'01 / Gravador estéreo'
+ if(i)$('status').textContent='● Pronto'
+})
+</script></html>
