@@ -167,6 +167,7 @@ def test_editor_crops_and_saves_copy_then_closes_when_volume_is_removed(
     editor = window._editor
     assert editor is not None
     _wait_until(lambda: editor.isVisible() and editor._canvas.viewport().width() > 100)
+    assert editor._clean_copy.isChecked()
     editor._tools.buttons["crop"].click()
     canvas = editor._canvas
     first = canvas.mapFromScene(4, 4)

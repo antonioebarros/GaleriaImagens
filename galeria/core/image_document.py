@@ -7,7 +7,7 @@ import tempfile
 from dataclasses import dataclass, replace
 from collections.abc import Callable, Sequence
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageOps
+from PIL import Image, ImageDraw, ImageEnhance, ImageOps, features
 
 from galeria.core.local_files import rename_new
 
@@ -18,6 +18,23 @@ FORMAT_SUFFIXES = {
     "PNG": (".png",), "JPEG": (".jpg", ".jpeg"), "WEBP": (".webp",),
     "BMP": (".bmp",), "TIFF": (".tiff", ".tif"),
 }
+
+
+if "avif" in features.get_supported():
+    EXPORT_FORMATS["AVIF"] = ".avif"
+    FORMAT_SUFFIXES["AVIF"] = (".avif",)
+
+
+def _verify_clean_copy(path: str) -> None:
+    """Reject private metadata before publishing. TIFF also stores structural tags in EXIF."""
+    with Image.open(path) as saved:
+        private = {"exif", "xmp", "icc_profile", "comment", "photoshop", "iptc"}
+        # Author, description, equipment, date, GPS, embedded metadata and maker notes.
+        tags = {269, 270, 271, 272, 285, 305, 306, 315, 316, 700, 33432, 33723,
+                34377, 34665, 34675, 34853, 37500, 37510}
+        if (private.intersection(saved.info) or tags.intersection(saved.getexif())
+                or getattr(saved, "text", {})):
+            raise ValueError("A verificação encontrou metadados. A cópia não foi salva.")
 
 
 def validate_size(width: int, height: int) -> None:
@@ -214,8 +231,12 @@ class ImageDocument:
         if format_name in ("JPEG", "BMP"):
             pixels = Image.new("RGB", self.image.size, "white")
             pixels.paste(self.image, mask=self.image.getchannel("A"))
+        elif not include_exif:
+            # Rebuild from pixels only, excluding source info, TIFF tags and PNG text.
+            pixels = Image.new("RGBA", self.image.size)
+            pixels.paste(self.image)
         options = {}
-        if format_name in ("JPEG", "WEBP"):
+        if format_name in ("JPEG", "WEBP", "AVIF"):
             options["quality"] = quality
         if include_exif and self.exif and format_name != "BMP":
             options["exif"] = self.exif
@@ -227,6 +248,8 @@ class ImageDocument:
                 pixels.save(stream, format=format_name, **options)
                 stream.flush()
                 os.fsync(stream.fileno())
+            if not include_exif:
+                _verify_clean_copy(temporary)
             if validate_destination is not None:
                 validate_destination()
             rename_new(temporary, destination)

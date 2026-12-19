@@ -11,6 +11,12 @@ from galeria.core.scanner import IMAGE_EXTENSIONS
 
 
 def read_image(path: str, edge: int | None = None) -> QImage:
+    suffix = Path(path).suffix.lower()
+    # Qt reads the first ICO frame. Pillow chooses the largest available icon.
+    if suffix == ".ico":
+        icon = _read_pillow(path, suffix, edge)
+        if not icon.isNull():
+            return icon
     reader = QImageReader(path)
     reader.setAutoTransform(True)
     if edge:
@@ -18,14 +24,17 @@ def read_image(path: str, edge: int | None = None) -> QImage:
         if size.isValid() and max(size.width(), size.height()) > edge:
             reader.setScaledSize(size.scaled(edge, edge, Qt.KeepAspectRatio))
     image = reader.read()
-    suffix = Path(path).suffix.lower()
-    if not image.isNull() or suffix not in IMAGE_EXTENSIONS:
+    if not image.isNull() or suffix not in IMAGE_EXTENSIONS or suffix == ".ico":
         return image
 
+    return _read_pillow(path, suffix, edge)
+
+
+def _read_pillow(path: str, suffix: str, edge: int | None) -> QImage:
     # Restrict the fallback to the expected decoder and the editor's pixel limit.
     fmt = Image.registered_extensions().get(suffix)
     if not fmt:
-        return image
+        return QImage()
     try:
         with Image.open(path, formats=[fmt]) as source:
             validate_size(*source.size)

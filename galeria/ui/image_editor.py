@@ -78,6 +78,13 @@ class ImageEditor(QDialog):
         toolbar.addWidget(self._redo)
         QShortcut(QKeySequence.Undo, self, activated=self._undo_edit)
         QShortcut(QKeySequence.Redo, self, activated=self._redo_edit)
+        self._clean_copy = QCheckBox("Limpar metadados")
+        self._clean_copy.setChecked(True)
+        self._clean_copy.setToolTip(
+            "Remove da cópia EXIF, GPS, comentários, XMP e perfil de cor. "
+            "O original permanece intacto. Desmarque para manter EXIF em formatos compatíveis."
+        )
+        toolbar.addWidget(self._clean_copy)
         export = QPushButton("Salvar cópia…")
         export.setProperty("accent", "primary")
         export.clicked.connect(self._export)
@@ -181,9 +188,6 @@ class ImageEditor(QDialog):
             actions.addWidget(button, index // 2, index % 2)
         properties.addLayout(actions)
         properties.addStretch()
-        self._include_exif = QCheckBox("Manter EXIF")
-        self._include_exif.setToolTip("Os metadados podem incluir localização GPS e data da foto.")
-        properties.addWidget(self._include_exif)
         trash = QPushButton("Enviar original à lixeira…")
         trash.setProperty("accent", "danger")
         trash.clicked.connect(self._confirm_trash)
@@ -587,13 +591,14 @@ class ImageEditor(QDialog):
                 volume_relative(self.volume.mountpoint, destination, allow_missing=True)
 
         try:
-            document.export(destination, format_name, include_exif=self._include_exif.isChecked(),
+            document.export(destination, format_name, include_exif=not self._clean_copy.isChecked(),
                             validate_destination=validate)
         except (ValueError, OSError, MemoryError) as exc:
             QMessageBox.warning(self, "Não foi possível salvar a cópia", str(exc))
             return False
         self.exported.emit(destination)
-        self._help.setText(f"Cópia salva em {os.path.basename(destination)}")
+        status = "Cópia com metadados removidos" if self._clean_copy.isChecked() else "Cópia salva"
+        self._help.setText(f"{status} · {os.path.basename(destination)}")
         return True
 
     def discard(self) -> None:

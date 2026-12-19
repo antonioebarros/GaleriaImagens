@@ -17,7 +17,8 @@ from PySide6.QtWidgets import (
 
 from galeria import APP_NAME
 from galeria.core.ram_cache import RamCache
-from galeria.core.scanner import ImageEntry
+from galeria.core.image_document import EXPORT_FORMATS
+from galeria.core.scanner import IMAGE_EXTENSIONS, ImageEntry
 from galeria.core.volumes import (
     DiskInfo,
     VolumeInfo,
@@ -314,7 +315,10 @@ class MainWindow(QMainWindow):
             "ou apagar definitivamente.\n"
             "• Arraste as divisórias para ajustar os tamanhos. Use a roda do mouse para zoom.\n"
             "• Arraste a imagem com o botão do meio ou o botão esquerdo. Use ← / → para navegar "
-            "e Esc para fechar o painel.",
+            "e Esc para fechar o painel.\n"
+            "• Limpar metadados remove dados pessoais da cópia e preserva o original.\n\n"
+            f"Extensões da galeria ({len(IMAGE_EXTENSIONS)})\n{', '.join(sorted(IMAGE_EXTENSIONS))}\n\n"
+            f"Salvar cópia\n{', '.join(EXPORT_FORMATS)}",
         )
 
     def closeEvent(self, event) -> None:

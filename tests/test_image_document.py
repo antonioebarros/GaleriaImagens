@@ -102,3 +102,44 @@ def test_layer_extraction_and_delete(tmp_path):
     assert len(doc.current.layers) == 3
     doc.redo()
     assert len(doc.current.layers) == 2
+
+
+@pytest.mark.parametrize("format_name,ext", EXPORT_FORMATS.items())
+def test_clean_export_strips_private_fields(tmp_path, format_name, ext):
+    from PIL.PngImagePlugin import PngInfo
+    source = tmp_path / "foto.png"
+    fields = PngInfo()
+    fields.add_text("Comment", "comentario-privado")
+    fields.add_itxt("XML:com.adobe.xmp", "xmp-privado")
+    exif = Image.Exif()
+    exif[315] = "autor-privado"
+    exif[34853] = {1: "N", 2: (10, 15, 20)}
+    Image.new("RGBA", (16, 16), "blue").save(source, pnginfo=fields, exif=exif)
+    before = source.read_bytes()
+    doc = ImageDocument(str(source))
+    doc.image.info["icc_profile"] = b"perfil-privado"
+    doc.image.info["exif"] = exif.tobytes()
+    dest = tmp_path / ("limpa" + ext)
+    doc.export(str(dest), format_name)
+    with Image.open(dest) as saved:
+        assert not {34853, 315}.intersection(saved.getexif())
+        assert not {"icc_profile", "exif", "xmp", "Comment"}.intersection(saved.info)
+        assert not getattr(saved, "text", {})
+    assert b"privado" not in dest.read_bytes()
+    assert source.read_bytes() == before
+
+
+def test_failed_metadata_verification_leaves_no_copy(tmp_path, monkeypatch):
+    source = tmp_path / "foto.png"
+    Image.new("RGB", (4, 4)).save(source)
+    doc = ImageDocument(str(source))
+    doc.layer_action("new")
+
+    def reject(path):
+        raise ValueError("Metadados encontrados")
+
+    monkeypatch.setattr("galeria.core.image_document._verify_clean_copy", reject)
+    with pytest.raises(ValueError, match="Metadados"):
+        doc.export(str(tmp_path / "destino.png"), "PNG")
+    assert doc.dirty
+    assert list(tmp_path.iterdir()) == [source]

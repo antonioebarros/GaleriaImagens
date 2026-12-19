@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 
-from galeria.ui.image_loader import read_image
 from PySide6.QtCore import QPoint, Qt, QUrl, Signal
 from PySide6.QtGui import (
     QDesktopServices,
@@ -30,6 +29,7 @@ from PySide6.QtWidgets import (
 from galeria.core.scanner import ImageEntry
 from galeria.core.volume_paths import volume_relative
 from galeria.core.volumes import format_bytes
+from galeria.ui.image_loader import read_image
 
 
 class ZoomPanGraphicsView(QGraphicsView):
